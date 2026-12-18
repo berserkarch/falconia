@@ -334,10 +334,6 @@ var ByDE = map[string][]string{
 		"rofi", "scrot", "sysstat", "thunar", "thunar-archive-plugin", "berserk-config-dwm",
 		"thunar-volman", "tumbler", "unzip", "xarchiver", "xbindkeys", "xdg-user-dirs-gtk", "xed", "xorg-xdpyinfo", "zip",
 	},
-	"openbox": {
-		"obmenu-generator", "berserk-config-openbox", "sddm", "berserk-sddm-theme",
-		"thunar",
-	},
 }
 
 // ByDriver maps a GPU driver scenario to its packages.

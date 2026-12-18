@@ -116,7 +116,6 @@ func NewDesktop(cfg *config.InstallConfig) DesktopModel {
 		{"none", "None (minimal)", "No desktop — TTY only", 0},
 		{"dwm", "dwm", "dwm is a dynamic window manager for X", 100},
 		{"i3", "i3", "Tiling window manager + SDDM + xorg", 120},
-		{"openbox", "Openbox", "Stacking window manager + SDDM", 160},
 		{"xfce", "XFCE", "Lightweight desktop + LightDM", 250},
 		{"kde", "KDE Plasma", "Full Plasma desktop + SDDM", 700},
 		{"gnome", "GNOME", "Full GNOME desktop + GDM", 800},

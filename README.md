@@ -11,7 +11,7 @@ Falconia ships as a single binary with no external config files. All package lis
 - Guided and manual partitioning (UEFI GPT and BIOS MBR)
 - Filesystems: ext4, btrfs, xfs
 - Full-disk LUKS encryption with keyfile (eliminates double passphrase prompt on GRUB)
-- Desktop environments: GNOME, KDE Plasma, XFCE, Cinnamon, Hyprland, i3, Openbox, or none
+- Desktop environments: GNOME, KDE Plasma, XFCE, Hyprland, i3, dwm, or none
 - Kernels: linux, linux-lts, linux-zen, linux-hardened
 - Bootloaders: GRUB (UEFI + BIOS) and systemd-boot (UEFI only)
 - Automatic hardware detection: CPU microcode, NVIDIA (open or proprietary), Broadcom WiFi, VM guest tools
