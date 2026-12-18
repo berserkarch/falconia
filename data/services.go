@@ -10,6 +10,7 @@ var Enable = []string{
 	"power-profiles-daemon",
 	"fstrim.timer",
 	"auditd",
+	"bluetooth", // bluez is in CommonDE; the Berserker, KDE, XFCE and GNOME panels need it running
 
 	// Display managers — only the installed one will succeed
 	"sddm",
@@ -40,7 +41,6 @@ var Enable = []string{
 
 // Disable is the complete list of systemd units to disable on every install.
 var Disable = []string{
-	"bluetooth",   // off by default; user enables manually post-install if needed
 	"pacman-init", // live-ISO only, must not run on installed system
 }
 
