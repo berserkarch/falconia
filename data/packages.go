@@ -310,12 +310,15 @@ var ByDE = map[string][]string{
 	// 	"nemo-fileroller", "nemo-image-converter", "nemo-share", "x-apps",
 	// 	"xdg-user-dirs-gtk",
 	// },
+	// Hyprland runs the Berserker shell (pulled in by berserk-config-hyprland
+	// 0.3.0+): it is the bar, notification server, clipboard history and
+	// locker, so no waybar, dunst, cliphist or hyprlock.
 	"hyprland": {
-		"hyprland", "sddm", "waybar", "rofi", "awww", "xclip",
+		"hyprland", "sddm", "rofi", "awww", "xclip",
 		"wl-clipboard", "xdotool", "qt5ct", "qt6ct", "kvantum",
 		"xdg-desktop-portal-gtk", "xdg-desktop-portal-hyprland",
 		"plasma-integration", "hyprland-qt-support", "hyprqt6engine",
-		"hyprpolkitagent", "cliphist", "dunst", "nwg-look",
+		"hyprpolkitagent", "nwg-look",
 		"xdg-user-dirs-gtk", "berserk-sddm-theme",
 		"berserk-config-kde", "berserk-config-hyprland",
 	},

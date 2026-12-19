@@ -119,7 +119,7 @@ func NewDesktop(cfg *config.InstallConfig) DesktopModel {
 		{"xfce", "XFCE", "Lightweight desktop + LightDM", 250},
 		{"kde", "KDE Plasma", "Full Plasma desktop + SDDM", 700},
 		{"gnome", "GNOME", "Full GNOME desktop + GDM", 800},
-		{"hyprland", "Hyprland", "Wayland compositor + SDDM + waybar", 180},
+		{"hyprland", "Hyprland", "Wayland compositor + Berserker shell + SDDM", 180},
 	}
 	cursor := 0
 	for i, o := range options {
