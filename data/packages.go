@@ -116,7 +116,6 @@ var Base = []string{
 	"berserk-sunity-cursor",
 	"berserk-apparmor",
 	"berserk-neofetch",
-	"berserk-btweak",
 	"berserk",
 }
 
