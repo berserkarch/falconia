@@ -1,6 +1,10 @@
 // Package config just contains configs
 package config
 
+// Version is falconia's version, set at build time with
+// -ldflags "-X falconia/config.Version=<version>".
+var Version = "dev"
+
 // HardwareProfile is populated once at startup by installer.DetectHardware()
 // and never changes after that.  All installer functions read from it.
 type HardwareProfile struct {

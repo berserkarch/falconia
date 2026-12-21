@@ -1,7 +1,11 @@
 package installer
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"falconia/config"
 	"falconia/data"
@@ -69,7 +73,45 @@ func PostInstallCleanup(cfg *config.InstallConfig, log LineHandler) error {
 		log(styleGood("[DRY RUN] Would write: ") + "/etc/systemd/journald.conf.d/00-persistence.conf")
 	}
 
+	writeInstallMarker(cfg, log)
 	return nil
+}
+
+// installMarker is written on every new install. It is not shipped in a
+// package on purpose: a package would also land on systems installed before
+// it existed. berserk's migrations use it to tell baseline installs (marker
+// present) from older ones (no marker).
+const installMarker = "/etc/berserkarch/install"
+
+// writeInstallMarker records the ISO, the installer version, the edition and
+// the install time in os-release style (KEY="value", shell-sourceable).
+func writeInstallMarker(cfg *config.InstallConfig, log LineHandler) {
+	iso := "unknown"
+	if b, err := os.ReadFile("/version"); err == nil { // written by mkarchiso
+		if v := strings.TrimSpace(string(b)); v != "" {
+			iso = v
+		}
+	}
+	content := fmt.Sprintf("ISO_VERSION=%q\nINSTALLER=\"falconia\"\nINSTALLER_VERSION=%q\nEDITION=%q\nINSTALL_DATE=%q\n",
+		iso, config.Version, cfg.DesktopEnv, time.Now().UTC().Format(time.RFC3339))
+
+	if cfg.DryRun {
+		log(styleGood("[DRY RUN] Would write: ") + installMarker)
+		for _, l := range strings.Split(strings.TrimSpace(content), "\n") {
+			log("  " + l)
+		}
+		return
+	}
+	dst := "/mnt" + installMarker
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		log("Warning: create " + filepath.Dir(installMarker) + ": " + err.Error())
+		return
+	}
+	if err := writeChroot(dst, content); err != nil {
+		log("Warning: write install marker: " + err.Error())
+		return
+	}
+	log("$ wrote " + installMarker)
 }
 
 // EnableServices enables and disables systemd units from data/services.go.

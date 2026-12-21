@@ -32,7 +32,7 @@ jobs:
         run: |
           go build \
             -trimpath \
-            -ldflags "-s -w" \
+            -ldflags "-s -w -X falconia/config.Version=${GITHUB_REF_NAME#v}" \
             -o falconia-${{ matrix.goos }}-${{ matrix.goarch }} .
 
       - uses: actions/upload-artifact@v4
