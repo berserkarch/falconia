@@ -105,7 +105,6 @@ var Base = []string{
 	"plymouth",
 	"python-pipx",
 	"berserk-hooks",
-	"berserk-rofi",
 	"berserk-default-themes",
 	"berserk-kernel",
 	"berserk-kernel-headers",
@@ -315,7 +314,7 @@ var ByDE = map[string][]string{
 	// 0.3.0+): it is the bar, notification server, clipboard history and
 	// locker, so no waybar, dunst, cliphist or hyprlock.
 	"hyprland": {
-		"hyprland", "sddm", "rofi", "awww",
+		"hyprland", "sddm", "awww",
 		"wl-clipboard", "qt5ct", "qt6ct", "kvantum",
 		"xdg-desktop-portal-gtk", "xdg-desktop-portal-hyprland",
 		"plasma-integration", "hyprland-qt-support", "hyprqt6engine",
@@ -332,7 +331,7 @@ var ByDE = map[string][]string{
 		"gvfs-gphoto2", "gvfs-mtp", "gvfs-nfs", "gvfs-smb", "i3-wm",
 		"i3lock-color", "jq", "sddm", "berserk-sddm-theme", "nwg-look", "mpv",
 		"network-manager-applet", "playerctl", "polkit-kde-agent",
-		"rofi", "sysstat", "thunar", "thunar-archive-plugin", "berserk-config-i3wm",
+		"sysstat", "thunar", "thunar-archive-plugin", "berserk-config-i3wm",
 		"thunar-volman", "tumbler", "unzip", "xarchiver",
 		"xdg-user-dirs-gtk", "xed", "xorg-xdpyinfo", "zip",
 	},
