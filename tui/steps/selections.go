@@ -116,7 +116,7 @@ func NewDesktop(cfg *config.InstallConfig) DesktopModel {
 		{"none", "None (minimal)", "No desktop — TTY only", 0},
 		{"dwm", "dwm", "dwm is a dynamic window manager for X", 100},
 		{"i3", "i3", "Tiling window manager + Berserker shell + SDDM", 120},
-		{"xfce", "XFCE", "Lightweight desktop + LightDM", 250},
+		{"xfce", "XFCE", "Lightweight desktop + Berserker shell + SDDM", 250},
 		{"kde", "KDE Plasma", "Full Plasma desktop + SDDM", 700},
 		{"gnome", "GNOME", "Full GNOME desktop + GDM", 800},
 		{"hyprland", "Hyprland", "Wayland compositor + Berserker shell + SDDM", 180},

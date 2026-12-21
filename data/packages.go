@@ -290,17 +290,18 @@ var ByDE = map[string][]string{
 		"gnome-shell-extension-dash-to-dock", "sddm",
 		"berserk-config-gnome", "berserk-sddm-theme",
 	},
+	// XFCE runs the Berserker shell (pulled in by berserk-config-xfce
+	// 0.6.0+): it replaces xfce4-panel and xfce4-notifyd, so no panel
+	// plugins or notifyd. The xfce4 group stays whole: xfce4-panel is what
+	// `berserker remove xfce` brings back.
 	"xfce": {
 		"blueman", "file-roller", "galculator", "gvfs", "gvfs-afc",
 		"gvfs-gphoto2", "gvfs-mtp", "gvfs-nfs", "gvfs-smb", "mousepad",
 		"network-manager-applet", "parole", "ristretto", "sddm",
 		"thunar-archive-plugin", "thunar-media-tags-plugin",
-		"xdg-user-dirs-gtk", "xfce4", "xfce4-battery-plugin",
-		"xfce4-mount-plugin", "xfce4-netload-plugin", "xfce4-notifyd",
-		"xfce4-pulseaudio-plugin", "xfce4-screensaver",
-		"xfce4-screenshooter", "xfce4-taskmanager", "xfce4-wavelan-plugin",
-		"xfce4-weather-plugin", "xfce4-whiskermenu-plugin",
-		"xfce4-xkb-plugin", "berserk-sddm-theme", "berserk-config-xfce",
+		"xdg-user-dirs-gtk", "xfce4", "xfce4-screensaver",
+		"xfce4-screenshooter", "xfce4-taskmanager",
+		"berserk-sddm-theme", "berserk-config-xfce",
 	},
 	// "cinnamon": {
 	// 	"cinnamon", "cinnamon-translations", "file-roller", "galculator",
