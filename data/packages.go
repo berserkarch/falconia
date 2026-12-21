@@ -315,8 +315,8 @@ var ByDE = map[string][]string{
 	// 0.3.0+): it is the bar, notification server, clipboard history and
 	// locker, so no waybar, dunst, cliphist or hyprlock.
 	"hyprland": {
-		"hyprland", "sddm", "rofi", "awww", "xclip",
-		"wl-clipboard", "xdotool", "qt5ct", "qt6ct", "kvantum",
+		"hyprland", "sddm", "rofi", "awww",
+		"wl-clipboard", "qt5ct", "qt6ct", "kvantum",
 		"xdg-desktop-portal-gtk", "xdg-desktop-portal-hyprland",
 		"plasma-integration", "hyprland-qt-support", "hyprqt6engine",
 		"hyprpolkitagent", "nwg-look",
