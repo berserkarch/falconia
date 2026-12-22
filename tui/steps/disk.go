@@ -54,10 +54,10 @@ var fsOptions = []string{"ext4", "btrfs", "xfs"}
 
 func NewDisk(cfg *config.InstallConfig, advanced bool) DiskModel {
 	ti := textinput.New()
-	ti.Placeholder = "4096"
+	ti.Placeholder = "auto"
 	ti.CharLimit = 8
 	ti.Width = 15
-	if cfg.SwapSize > 0 {
+	if cfg.SwapSizeCustom {
 		ti.SetValue(strconv.Itoa(cfg.SwapSize))
 	}
 
@@ -355,14 +355,22 @@ func (m DiskModel) Save() {
 
 	m.cfg.SwapMode = swapModes[m.swapModeIdx]
 	if m.swapSizeVisible() {
-		v := strings.TrimSpace(m.swapInput.Value())
-		if v == "" {
-			m.cfg.SwapSize = 4096
-		} else {
-			n, _ := strconv.Atoi(v)
-			m.cfg.SwapSize = n
-		}
+		n, _ := strconv.Atoi(strings.TrimSpace(m.swapInput.Value()))
+		m.cfg.SwapSizeCustom = n > 0
+		m.cfg.SwapSize = n
 	}
+	if !m.cfg.SwapSizeCustom {
+		m.cfg.SwapSize = m.suggestedSwap()
+	}
+}
+
+// suggestedSwap is the swap size in MiB used unless the user types one.
+func (m DiskModel) suggestedSwap() int {
+	var disk int64
+	if len(m.disks) > 0 {
+		disk = installer.BlockDeviceBytes(m.disks[m.diskIdx].Path)
+	}
+	return installer.SuggestSwapMiB(m.cfg.Hardware.RAMBytes, disk)
 }
 
 func (m DiskModel) View() string {
@@ -464,8 +472,13 @@ func (m DiskModel) View() string {
 		}
 		b.WriteString("  ")
 	}
-	if swapModes[m.swapModeIdx] == "suspend" {
+	switch mode := swapModes[m.swapModeIdx]; {
+	case mode == "suspend":
 		b.WriteString(style.StyleMuted.Render("(auto-sized to RAM)"))
+	case mode == "none" && m.cfg.Hardware.IsVM():
+		b.WriteString("\n  " + style.StyleError.Render("⚠  Without swap, programs are killed when a VM runs out of memory"))
+	case mode != "none":
+		b.WriteString(style.StyleMuted.Render(fmt.Sprintf("(suggested: %d MiB)", m.suggestedSwap())))
 	}
 	b.WriteString("\n")
 

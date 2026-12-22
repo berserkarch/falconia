@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -49,22 +50,26 @@ func PartitionDisk(cfg *config.InstallConfig, log LineHandler) error {
 
 // partitionUEFI creates:
 //
-//	sdX1 – 512MiB EFI System (FAT32)
+//	sdX1 – 512MiB EFI System (FAT32), or 1GiB for systemd-boot
 //	sdX2 – SwapSize MiB Linux swap  (if SwapMode == "partition")
 //	sdX3 – remainder Linux filesystem  (sdX2 when no swap partition)
 func partitionUEFI(cfg *config.InstallConfig, log LineHandler) error {
 	disk := cfg.Disk
 
+	espEnd := 513
+	if cfg.ESPMount() == "/boot" {
+		espEnd = 1025 // holds the kernels and their initramfs images
+	}
+	next := fmt.Sprintf("%dMiB", espEnd)
+
 	cmds := [][]string{
 		{"parted", "-s", disk, "mklabel", "gpt"},
-		{"parted", "-s", disk, "mkpart", "ESP", "fat32", "1MiB", "513MiB"},
+		{"parted", "-s", disk, "mkpart", "ESP", "fat32", "1MiB", next},
 		{"parted", "-s", disk, "set", "1", "esp", "on"},
 	}
 
-	next := "513MiB"
-
 	if cfg.SwapMode == "partition" {
-		swapEnd := fmt.Sprintf("%dMiB", 513+cfg.SwapSize)
+		swapEnd := fmt.Sprintf("%dMiB", espEnd+cfg.SwapSize)
 		cmds = append(cmds,
 			[]string{"parted", "-s", disk, "mkpart", "swap", "linux-swap",
 				next, swapEnd},
@@ -138,6 +143,9 @@ func FormatDisks(cfg *config.InstallConfig, log LineHandler) error {
 	ReleaseDisk(cfg, log)
 
 	if cfg.PartitionScheme == "manual" {
+		if err := checkESPSize(cfg); err != nil {
+			return err
+		}
 		for mnt, part := range cfg.MountPoints {
 			var mkfsCmd []string
 			if mnt == "/boot/efi" {
@@ -241,6 +249,9 @@ func MountDisks(cfg *config.InstallConfig, log LineHandler) error {
 			if mnt == "/" || mnt == "swap" {
 				continue
 			}
+			if mnt == "/boot/efi" {
+				mnt = cfg.ESPMount()
+			}
 			fullMnt := "/mnt" + mnt
 			if !cfg.DryRun {
 				if err := os.MkdirAll(fullMnt, 0755); err != nil {
@@ -249,7 +260,7 @@ func MountDisks(cfg *config.InstallConfig, log LineHandler) error {
 			} else {
 				log(styleGood("[DRY RUN] Would execute: ") + "mkdir -p " + fullMnt)
 			}
-			if err := mountOnce(cfg, log, fullMnt, part); err != nil {
+			if err := mountOnce(cfg, log, fullMnt, part, mountOpts(mnt)...); err != nil {
 				return fmt.Errorf("mount %s: %w", mnt, err)
 			}
 		}
@@ -286,7 +297,7 @@ func MountDisks(cfg *config.InstallConfig, log LineHandler) error {
 
 	// Mount EFI
 	if cfg.Firmware == "uefi" {
-		efiMount := "/mnt/boot/efi"
+		efiMount := "/mnt" + cfg.ESPMount()
 		if !cfg.DryRun {
 			if err := os.MkdirAll(efiMount, 0755); err != nil {
 				return fmt.Errorf("mkdir efi: %w", err)
@@ -294,7 +305,7 @@ func MountDisks(cfg *config.InstallConfig, log LineHandler) error {
 		} else {
 			log(styleGood("[DRY RUN] Would execute: ") + "mkdir -p " + efiMount)
 		}
-		if err := mountOnce(cfg, log, efiMount, disk+p+"1"); err != nil {
+		if err := mountOnce(cfg, log, efiMount, disk+p+"1", mountOpts(cfg.ESPMount())...); err != nil {
 			return fmt.Errorf("mount EFI: %w", err)
 		}
 	}
@@ -307,6 +318,47 @@ func MountDisks(cfg *config.InstallConfig, log LineHandler) error {
 	}
 
 	return nil
+}
+
+// mountOpts returns the mount arguments for mount point mnt; genfstab carries
+// them over to the installed system. FAT has no permissions, so an ESP that
+// holds the initramfs is made readable by root only.
+func mountOpts(mnt string) []string {
+	if mnt == "/boot" {
+		return []string{"-o", "umask=0077"}
+	}
+	return nil
+}
+
+// checkESPSize refuses a hand-picked EFI partition too small to hold the
+// kernels systemd-boot needs there, before anything is formatted.
+func checkESPSize(cfg *config.InstallConfig) error {
+	const minMiB = 400
+	part := cfg.MountPoints["/boot/efi"]
+	if cfg.DryRun || part == "" || cfg.ESPMount() != "/boot" {
+		return nil
+	}
+	size := BlockDeviceBytes(part)
+	if size > 0 && size>>20 < minMiB {
+		return fmt.Errorf("%s is %d MiB, but systemd-boot keeps the kernels on the EFI partition and needs at least %d MiB: use a larger one, or GRUB", part, size>>20, minMiB)
+	}
+	return nil
+}
+
+// BlockDeviceBytes returns the size of a disk or partition, 0 if unknown.
+func BlockDeviceBytes(dev string) int64 {
+	if real, err := filepath.EvalSymlinks(dev); err == nil {
+		dev = real
+	}
+	b, err := os.ReadFile(filepath.Join("/sys/class/block", filepath.Base(dev), "size"))
+	if err != nil {
+		return 0
+	}
+	sectors, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return sectors * 512 // sysfs always counts 512-byte sectors
 }
 
 // mountOnce mounts dev at target with optional extra mount args, unless

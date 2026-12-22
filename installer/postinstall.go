@@ -118,7 +118,7 @@ func writeInstallMarker(cfg *config.InstallConfig, log LineHandler) {
 // Each enable is attempted unconditionally — if the unit doesn't exist
 // because the package wasn't installed, it fails as a warning and moves on.
 func EnableServices(cfg *config.InstallConfig, log LineHandler) error {
-	for _, svc := range data.Enable {
+	for _, svc := range data.EnableFor(cfg.Hardware.IsVM()) {
 		if err := RunChrootDry(cfg, log, "systemctl", "enable", svc); err != nil {
 			log("Warning: could not enable " + svc + ": " + err.Error())
 		}

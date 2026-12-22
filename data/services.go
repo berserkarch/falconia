@@ -1,6 +1,8 @@
 package data
 
-// Enable is the complete list of systemd units to enable on every install.
+import "slices"
+
+// Enable is the complete list of systemd units to enable (see EnableFor).
 // Each is attempted unconditionally — if the unit doesn't exist because the
 // package wasn't installed, systemctl enable fails silently (warning only).
 var Enable = []string{
@@ -20,7 +22,7 @@ var Enable = []string{
 	// User-installed services — succeed only if the package was selected
 	"sshd",
 	"cups",
-	"docker",
+	"docker.socket", // starts dockerd on first use instead of at boot
 	"tailscaled",
 	"avahi-daemon",
 	"tlp",
@@ -37,6 +39,27 @@ var Enable = []string{
 	"vmware-vmblock-fuse",
 	"qemu-guest-agent",
 	"spice-vdagentd",
+	"hv_kvp_daemon",
+	"hv_vss_daemon",
+}
+
+// notInVM are units from Enable that are left off in virtual machines.
+var notInVM = []string{
+	"bluetooth", // no adapter there; the panels just show Bluetooth as off
+}
+
+// EnableFor returns the units to enable, on metal or in a VM.
+func EnableFor(vm bool) []string {
+	if !vm {
+		return Enable
+	}
+	var units []string
+	for _, u := range Enable {
+		if !slices.Contains(notInVM, u) {
+			units = append(units, u)
+		}
+	}
+	return units
 }
 
 // Disable is the complete list of systemd units to disable on every install.

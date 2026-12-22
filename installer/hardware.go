@@ -3,6 +3,8 @@ package installer
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -17,6 +19,7 @@ func DetectHardware() config.HardwareProfile {
 		GPUs:     detectGPUs(),
 		WiFi:     detectWiFi(),
 		VM:       detectVM(),
+		CPUCores: runtime.NumCPU(),
 		RAMBytes: detectRAM(),
 		HasNVMe:  detectNVMe(),
 	}
@@ -36,16 +39,47 @@ func detectCPU() string {
 }
 
 // detectGPUs parses lspci -nn for display-class PCI devices (class 03xx).
-// For NVIDIA GPUs it determines whether nvidia-open is appropriate based on
-// the device ID: Turing and later (roughly device ID >= 0x1e00) are supported.
 func detectGPUs() []config.GPUInfo {
-	out, err := exec.Command("lspci", "-nn").Output()
+	// -D prints the PCI domain, so the address matches the sysfs name.
+	out, err := exec.Command("lspci", "-D", "-nn").Output()
 	if err != nil {
 		return nil
 	}
+	return parseGPUs(string(out), func(addr string) bool {
+		_, err := os.Stat(filepath.Join("/sys/bus/pci/devices", addr, "driver"))
+		return err == nil
+	})
+}
 
+// virtualGPUVendors are the PCI vendor IDs of emulated display adapters.
+var virtualGPUVendors = []string{
+	"1af4", // virtio
+	"1b36", // Red Hat QXL
+	"1234", // QEMU standard VGA
+	"1013", // Cirrus, as emulated by QEMU
+	"15ad", // VMware SVGA
+	"80ee", // VirtualBox
+	"1414", // Hyper-V
+}
+
+// nvidiaDriver picks the driver for an NVIDIA device ID, which roughly grows
+// with each generation. NVIDIA's 580 branch is the last for Maxwell, Pascal
+// and Volta; Kepler and older stay on nouveau.
+func nvidiaDriver(deviceID string) string {
+	n, err := strconv.ParseInt(deviceID, 16, 32)
+	switch {
+	case err != nil || n < 0x1340:
+		return ""
+	case n < 0x1e00:
+		return "580xx"
+	default:
+		return "open"
+	}
+}
+
+func parseGPUs(lspci string, hasDriver func(addr string) bool) []config.GPUInfo {
 	var gpus []config.GPUInfo
-	for _, line := range strings.Split(string(out), "\n") {
+	for _, line := range strings.Split(lspci, "\n") {
 		// PCI display class codes: 0300 VGA, 0302 3D controller, 0380 Display
 		if !strings.Contains(line, "[0300]") &&
 			!strings.Contains(line, "[0302]") &&
@@ -53,23 +87,24 @@ func detectGPUs() []config.GPUInfo {
 			continue
 		}
 
-		gpu := config.GPUInfo{Model: extractGPUModel(line)}
+		addr, _, _ := strings.Cut(line, " ")
+		gpu := config.GPUInfo{Model: extractGPUModel(line), HasDriver: hasDriver(addr)}
 
 		switch {
 		case strings.Contains(line, "[10de:"):
 			gpu.Vendor = "nvidia"
-			// Extract device ID and check for Turing+ (>= 0x1e00)
-			if id := extractPCIDeviceID(line, "10de"); id != "" {
-				if n, err := strconv.ParseInt(id, 16, 32); err == nil && n >= 0x1e00 {
-					gpu.UseOpen = true
-				}
-			}
+			gpu.NvidiaDriver = nvidiaDriver(extractPCIDeviceID(line, "10de"))
 		case strings.Contains(line, "[1002:"):
 			gpu.Vendor = "amd"
 		case strings.Contains(line, "[8086:"):
 			gpu.Vendor = "intel"
 		default:
 			gpu.Vendor = "other"
+			for _, id := range virtualGPUVendors {
+				if strings.Contains(line, "["+id+":") {
+					gpu.Vendor = "virtual"
+				}
+			}
 		}
 
 		gpus = append(gpus, gpu)
@@ -131,7 +166,7 @@ func detectWiFi() string {
 }
 
 // detectVM uses systemd-detect-virt to identify the virtualisation platform.
-// Returns "virtualbox", "vmware", "kvm", "qemu", or "none".
+// Returns "virtualbox", "vmware", "kvm", "qemu", "hyperv", or "none".
 func detectVM() string {
 	out, err := exec.Command("systemd-detect-virt").Output()
 	if err != nil {
@@ -146,6 +181,8 @@ func detectVM() string {
 		return "kvm"
 	case "qemu":
 		return "qemu"
+	case "microsoft":
+		return "hyperv"
 	default:
 		return "none"
 	}

@@ -26,7 +26,7 @@ func SetupSwap(cfg *config.InstallConfig, log LineHandler) error {
 		sizeMiB = ramMiB + 1024
 	}
 	if sizeMiB <= 0 {
-		sizeMiB = 4096
+		sizeMiB = SuggestSwapMiB(cfg.Hardware.RAMBytes, BlockDeviceBytes(cfg.Disk))
 	}
 
 	if cfg.DryRun {

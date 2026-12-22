@@ -81,6 +81,15 @@ func installGrub(cfg *config.InstallConfig, log LineHandler) error {
 		log(styleGood("[DRY RUN] Would add to GRUB_CMDLINE_LINUX_DEFAULT: ") + baseParams)
 	}
 
+	// GRUB sorts kernels by name; put the picked one first, so it is what boots
+	// by default. grub-mkconfig ignores this if that kernel is removed later.
+	topLevel := "GRUB_TOP_LEVEL=/boot/vmlinuz-" + cfg.Kernel
+	if cfg.DryRun {
+		log(styleGood("[DRY RUN] Would add to /etc/default/grub: ") + topLevel)
+	} else if err := appendLine(grubDefault, topLevel); err != nil {
+		return fmt.Errorf("set the default kernel: %w", err)
+	}
+
 	if cfg.EncryptDisk {
 		// Enable cryptodisk support
 		if !cfg.DryRun {
@@ -177,38 +186,14 @@ func installSystemdBoot(cfg *config.InstallConfig, log LineHandler) error {
 		return fmt.Errorf("systemd-boot requires UEFI firmware")
 	}
 
-	if !cfg.DryRun && fileExists("/mnt/boot/efi/EFI/systemd/systemd-bootx64.efi") {
+	if !cfg.DryRun && fileExists("/mnt/boot/EFI/systemd/systemd-bootx64.efi") {
 		log("systemd-boot already installed on the ESP, skipping bootctl install")
-	} else if err := RunChrootDry(cfg, log, "bootctl", "--path=/boot/efi", "install"); err != nil {
+	} else if err := RunChrootDry(cfg, log, "bootctl", "--path=/boot", "install"); err != nil {
 		return fmt.Errorf("bootctl install: %w", err)
 	}
 
-	// For systemd-boot, the kernel and initrd must be on the ESP.
-	// We copy them from /boot/ to /boot/efi/
-	if !cfg.DryRun {
-		vmlinuz := fmt.Sprintf("/boot/vmlinuz-%s", cfg.Kernel)
-		initramfs := fmt.Sprintf("/boot/initramfs-%s.img", cfg.Kernel)
-		if err := RunChroot(log, "cp", vmlinuz, "/boot/efi/"); err != nil {
-			return fmt.Errorf("copy kernel to ESP: %w", err)
-		}
-		if err := RunChroot(log, "cp", initramfs, "/boot/efi/"); err != nil {
-			return fmt.Errorf("copy initramfs to ESP: %w", err)
-		}
-		// Copy microcode image to ESP — required for systemd-boot to load it
-		// (unlike GRUB which handles microcode automatically from /boot).
-		ucodePkgs := data.ByMicrocode[cfg.Hardware.CPU]
-		for _, pkg := range ucodePkgs {
-			src := fmt.Sprintf("/boot/%s.img", pkg)
-			if err := RunChroot(log, "cp", src, "/boot/efi/"); err != nil {
-				log(fmt.Sprintf("Warning: could not copy %s to ESP: %v", src, err))
-			}
-		}
-	} else {
-		log(styleGood("[DRY RUN] Would copy kernel and initramfs to /boot/efi/"))
-		if ucode := data.ByMicrocode[cfg.Hardware.CPU]; len(ucode) > 0 {
-			log(styleGood("[DRY RUN] Would copy microcode to /boot/efi/: ") + ucode[0])
-		}
-	}
+	// The ESP is mounted at /boot (see ESPMount), so the kernels, initramfs
+	// images and microcode are already on it, and updates replace them there.
 
 	var uuid string
 	if !cfg.DryRun {
@@ -221,13 +206,6 @@ func installSystemdBoot(cfg *config.InstallConfig, log LineHandler) error {
 		uuid = "fake-uuid-1234"
 		log(styleGood("[DRY RUN] Would lookup UUID for: ") + rootPartition(cfg))
 	}
-
-	// Build loader entry. Microcode initrd must appear before the main initramfs.
-	loaderEntry := fmt.Sprintf("title   BerserkArch\nlinux   /vmlinuz-%s\n", cfg.Kernel)
-	for _, pkg := range data.ByMicrocode[cfg.Hardware.CPU] {
-		loaderEntry += fmt.Sprintf("initrd  /%s.img\n", pkg)
-	}
-	loaderEntry += fmt.Sprintf("initrd  /initramfs-%s.img\n", cfg.Kernel)
 
 	var kernelOpts string
 	extraParams := "quiet splash"
@@ -250,12 +228,19 @@ func installSystemdBoot(cfg *config.InstallConfig, log LineHandler) error {
 	} else {
 		kernelOpts = fmt.Sprintf("root=UUID=%s rw %s", uuid, extraParams)
 	}
-	loaderEntry += "options " + kernelOpts + "\n"
 
-	if !cfg.DryRun {
-		if err := writeChroot("/mnt/boot/efi/loader/entries/arch.conf", loaderEntry); err != nil {
+	for i, kernel := range cfg.Kernels() {
+		path := "/boot/loader/entries/" + loaderEntryName(i)
+		if cfg.DryRun {
+			log(styleGood("[DRY RUN] Would write file: ") + "/mnt" + path + " (" + kernel + ")")
+			continue
+		}
+		if err := writeChroot("/mnt"+path, loaderEntry(cfg, kernel, i > 0, kernelOpts)); err != nil {
 			return err
 		}
+	}
+
+	if !cfg.DryRun {
 		// Write /etc/kernel/cmdline so future kernel-install invocations (triggered by
 		// kernel package upgrades) generate new boot entries with the correct parameters.
 		// Without this file, updated kernels would boot without LUKS/root params.
@@ -264,7 +249,6 @@ func installSystemdBoot(cfg *config.InstallConfig, log LineHandler) error {
 			log("Warning: could not write /etc/kernel/cmdline: " + err.Error())
 		}
 	} else {
-		log(styleGood("[DRY RUN] Would write file: ") + "/mnt/boot/efi/loader/entries/arch.conf")
 		log(styleGood("[DRY RUN] Would write file: ") + "/mnt/etc/kernel/cmdline")
 	}
 
@@ -272,24 +256,47 @@ func installSystemdBoot(cfg *config.InstallConfig, log LineHandler) error {
 	if cfg.WindowsEFIPath != "" {
 		windowsEntry := "title   Windows\nefi     /EFI/Microsoft/Boot/bootmgfw.efi\n"
 		if !cfg.DryRun {
-			if err := writeChroot("/mnt/boot/efi/loader/entries/windows.conf", windowsEntry); err != nil {
+			if err := writeChroot("/mnt/boot/loader/entries/windows.conf", windowsEntry); err != nil {
 				log("Warning: write Windows boot entry: " + err.Error())
 			} else {
-				log("$ wrote /boot/efi/loader/entries/windows.conf")
+				log("$ wrote /boot/loader/entries/windows.conf")
 			}
 		} else {
-			log(styleGood("[DRY RUN] Would write: ") + "/mnt/boot/efi/loader/entries/windows.conf")
+			log(styleGood("[DRY RUN] Would write: ") + "/mnt/boot/loader/entries/windows.conf")
 		}
 	}
 
-	loaderConf := fmt.Sprintf("default arch\ntimeout %d\nconsole-mode max\neditor no\n", cfg.GrubTimeout)
+	loaderConf := fmt.Sprintf("default arch.conf\ntimeout %d\nconsole-mode max\neditor no\n", cfg.GrubTimeout)
 
 	if !cfg.DryRun {
-		return writeChroot("/mnt/boot/efi/loader/loader.conf", loaderConf)
+		return writeChroot("/mnt/boot/loader/loader.conf", loaderConf)
 	} else {
-		log(styleGood("[DRY RUN] Would write file: ") + "/mnt/boot/efi/loader/loader.conf")
+		log(styleGood("[DRY RUN] Would write file: ") + "/mnt/boot/loader/loader.conf")
 		return nil
 	}
+}
+
+// loaderEntryName names the systemd-boot entry of the i-th kernel.
+func loaderEntryName(i int) string {
+	if i == 0 {
+		return "arch.conf"
+	}
+	return "arch-fallback.conf"
+}
+
+// loaderEntry builds a systemd-boot entry. Paths are relative to the ESP, and
+// the microcode initrd must come before the main initramfs.
+func loaderEntry(cfg *config.InstallConfig, kernel string, fallback bool, options string) string {
+	title := "BerserkArch"
+	if fallback {
+		title += " (" + kernel + ")"
+	}
+	entry := fmt.Sprintf("title   %s\nlinux   /vmlinuz-%s\n", title, kernel)
+	for _, pkg := range data.ByMicrocode[cfg.Hardware.CPU] {
+		entry += fmt.Sprintf("initrd  /%s.img\n", pkg)
+	}
+	entry += fmt.Sprintf("initrd  /initramfs-%s.img\n", kernel)
+	return entry + "options " + options + "\n"
 }
 
 const (
@@ -304,6 +311,18 @@ func restoreOrBackup(path, backup string) error {
 		return copyFile(backup, path)
 	}
 	return copyFile(path, backup)
+}
+
+func appendLine(path, line string) error {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString("\n" + line + "\n"); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func copyFile(src, dst string) error {

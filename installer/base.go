@@ -24,9 +24,11 @@ func RankMirrors(cfg *config.InstallConfig, log LineHandler) error {
 // Pacstrap installs the base system into /mnt.
 // --needed makes a re-run (on resume) skip packages that are already installed.
 func Pacstrap(cfg *config.InstallConfig, log LineHandler) error {
-	pkgs := data.New().
-		Add(data.Base...).
-		Add(cfg.Kernel, cfg.Kernel+"-headers").
+	list := data.New().Add(data.Base...)
+	for _, kernel := range cfg.Kernels() {
+		list.Add(kernel, kernel+"-headers")
+	}
+	pkgs := list.
 		AddMap(data.ByFilesystem, cfg.Filesystem).
 		AddIf(cfg.EncryptDisk, data.Encryption...).
 		AddMap(data.ByMicrocode, cfg.Hardware.CPU).
@@ -88,11 +90,13 @@ func AddLuksKeyfile(cfg *config.InstallConfig, log LineHandler) error {
 }
 
 // GenerateInitramfs writes the dracut drop-ins, sets the Plymouth theme and
-// builds the default and fallback initramfs images.
+// builds the initramfs of every installed kernel.
+//
+// There is no separate "fallback" image: no pacman hook would rebuild it, so it
+// would stop matching its kernel after the first kernel update.
 func GenerateInitramfs(cfg *config.InstallConfig, log LineHandler) error {
 	if cfg.DryRun {
-		log(styleGood("[DRY RUN] Would execute: ") + "dracut --force /boot/initramfs-" + cfg.Kernel + ".img <kver>")
-		return nil
+		return buildInitramfs(cfg, log)
 	}
 
 	log("Generating initramfs with dracut...")
@@ -131,30 +135,7 @@ func GenerateInitramfs(cfg *config.InstallConfig, log LineHandler) error {
 		log(fmt.Sprintf("Warning: plymouth-set-default-theme: %v", err))
 	}
 
-	// Find the actual kernel version string from /lib/modules.
-	// We expect exactly one directory there since we just pacstrapped one kernel.
-	kver := detectKver()
-	if kver == "" {
-		// Fallback to kernel name if we can't detect, though dracut might fail
-		kver = cfg.Kernel
-	}
-
-	outputPath := fmt.Sprintf("/boot/initramfs-%s.img", cfg.Kernel)
-	if err := RunChroot(log, "dracut", "--force", outputPath, kver); err != nil {
-		return fmt.Errorf("dracut: %w", err)
-	}
-
-	// Generate a generic fallback initramfs. Pacstrap's mkinitcpio hook creates
-	// initramfs-<kernel>-fallback.img without the crypt module, so we overwrite it
-	// with a dracut generic image (--no-hostonly) that includes all drivers including
-	// dm-crypt. grub-mkconfig generates a fallback boot entry for this file; without
-	// this step that entry would fail to unlock root on encrypted installs.
-	log("Generating fallback initramfs with dracut...")
-	fallbackPath := fmt.Sprintf("/boot/initramfs-%s-fallback.img", cfg.Kernel)
-	if err := RunChroot(log, "dracut", "--no-hostonly", "--force", fallbackPath, kver); err != nil {
-		log(fmt.Sprintf("Warning: dracut fallback: %v", err))
-	}
-	return nil
+	return buildInitramfs(cfg, log)
 }
 
 // GenCrypttab writes /mnt/etc/crypttab for LUKS-encrypted installs.

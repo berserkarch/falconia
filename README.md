@@ -12,9 +12,10 @@ Falconia ships as a single binary with no external config files. All package lis
 - Filesystems: ext4, btrfs, xfs
 - Full-disk LUKS encryption with keyfile (eliminates double passphrase prompt on GRUB)
 - Desktop environments: GNOME, KDE Plasma, XFCE, Hyprland, i3, dwm, or none
-- Kernels: linux, linux-lts, linux-zen, linux-hardened
+- Kernels: berserk-kernel (default, with linux as a fallback), linux, linux-lts, linux-zen, linux-hardened
 - Bootloaders: GRUB (UEFI + BIOS) and systemd-boot (UEFI only)
-- Automatic hardware detection: CPU microcode, NVIDIA (open or proprietary), Broadcom WiFi, VM guest tools
+- Automatic hardware detection: CPU microcode, NVIDIA (open, or 580xx for Maxwell to Volta; older cards use nouveau), Broadcom WiFi, VM guest tools
+- Recommends a desktop and a swap size for the machine
 - Windows dual-boot detection and boot entry generation
 - Resumable installs — continue from the failed step, even after a reboot
 - Dry-run mode — walk the full install pipeline without root or a real disk
@@ -97,7 +98,7 @@ Advanced mode unlocks swap size control (disk step) and package descriptions (pa
 | Hostname | Machine name |
 | Users | Root password, user account |
 | Kernel | Kernel variant |
-| Desktop | Desktop environment |
+| Desktop | Desktop environment, with one recommended for the machine |
 | Packages | Extra packages by category |
 | Bootloader | GRUB or systemd-boot |
 | Confirm | Full summary → Install |

@@ -29,8 +29,12 @@ const (
 	// espStubName is the file on the unencrypted ESP that lets a resume after
 	// reboot find the root partition and unlock it without prompting.
 	espStubName = "falconia-resume.json"
-	espStubPath = "/mnt/boot/efi/" + espStubName
 )
+
+// espStubPath is where the stub sits while the target is mounted.
+func espStubPath(cfg *config.InstallConfig) string {
+	return "/mnt" + cfg.ESPMount() + "/" + espStubName
+}
 
 // State is everything needed to resume an interrupted installation.
 // It contains every password from the config in plain text.
@@ -108,7 +112,7 @@ func SaveState(s *State) error {
 		return err
 	}
 
-	if isMountpoint("/mnt/boot/efi") && s.PartUUIDs["root"] != "" {
+	if isMountpoint("/mnt"+cfg.ESPMount()) && s.PartUUIDs["root"] != "" {
 		stub := espStub{Version: StateVersion, RootPartUUID: s.PartUUIDs["root"]}
 		if cfg.EncryptDisk {
 			stub.EncryptionPass = cfg.EncryptionPass
@@ -118,7 +122,7 @@ func SaveState(s *State) error {
 			return fmt.Errorf("encode esp stub: %w", err)
 		}
 		// FAT has no permissions; the mode is best effort.
-		if err := writePrivate(espStubPath, sb); err != nil {
+		if err := writePrivate(espStubPath(cfg), sb); err != nil {
 			return err
 		}
 	}
@@ -129,10 +133,10 @@ func SaveState(s *State) error {
 // once the install has finished.
 func RemoveState(cfg *config.InstallConfig, log LineHandler) error {
 	if cfg.DryRun {
-		log(styleGood("[DRY RUN] Would remove: ") + diskStateDir + ", " + espStubPath)
+		log(styleGood("[DRY RUN] Would remove: ") + diskStateDir + ", " + espStubPath(cfg))
 		return removeIfExists(log, dryRunStatePath)
 	}
-	for _, path := range []string{espStubPath, grubDefaultOrig, tmpStatePath} {
+	for _, path := range []string{espStubPath(cfg), grubDefaultOrig, tmpStatePath} {
 		if err := removeIfExists(log, path); err != nil {
 			return err
 		}

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"falconia/config"
+	"falconia/installer"
 	"falconia/style"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -81,11 +82,12 @@ func (m radioModel) View() string {
 // ── Step 06: Kernel ──────────────────────────────────────────────────────────
 
 func NewKernel(cfg *config.InstallConfig) radioModel {
-	return radioModel{
+	m := radioModel{
 		cfg:   cfg,
 		title: "06 — KERNEL",
 		options: []radioOption{
-			{"linux", "linux", "Latest stable kernel (recommended)"},
+			{"berserk-kernel", "berserk-kernel", "Tuned for Berserk Arch, with linux installed as a fallback (recommended)"},
+			{"linux", "linux", "Latest stable kernel"},
 			{"linux-lts", "linux-lts", "Long-term support kernel — older but very stable"},
 			{"linux-zen", "linux-zen", "Optimized for desktop / gaming — better latency"},
 			{"linux-hardened", "linux-hardened", "Security-focused with extra patches — more restrictive"},
@@ -93,6 +95,12 @@ func NewKernel(cfg *config.InstallConfig) radioModel {
 		setter: func(v string) { cfg.Kernel = v },
 		getter: func() string { return cfg.Kernel },
 	}
+	for i, o := range m.options {
+		if o.value == cfg.Kernel {
+			m.cursor = i
+		}
+	}
+	return m
 }
 
 // ── Step 07: Desktop Environment ────────────────────────────────────────────
@@ -106,9 +114,11 @@ type desktopOption struct {
 
 // DesktopModel is a specialised radio for DE selection that shows size estimates.
 type DesktopModel struct {
-	cfg     *config.InstallConfig
-	options []desktopOption
-	cursor  int
+	cfg         *config.InstallConfig
+	options     []desktopOption
+	cursor      int
+	recommended string
+	reason      string
 }
 
 func NewDesktop(cfg *config.InstallConfig) DesktopModel {
@@ -121,13 +131,18 @@ func NewDesktop(cfg *config.InstallConfig) DesktopModel {
 		{"gnome", "GNOME", "Full GNOME desktop + GDM", 800},
 		{"hyprland", "Hyprland", "Wayland compositor + Berserker shell + SDDM", 180},
 	}
+	recommended, reason := installer.RecommendDesktop(cfg.Hardware)
+	start := cfg.DesktopEnv
+	if start == "" {
+		start = recommended
+	}
 	cursor := 0
 	for i, o := range options {
-		if o.value == cfg.DesktopEnv {
+		if o.value == start {
 			cursor = i
 		}
 	}
-	return DesktopModel{cfg: cfg, options: options, cursor: cursor}
+	return DesktopModel{cfg: cfg, options: options, cursor: cursor, recommended: recommended, reason: reason}
 }
 
 func (m DesktopModel) Init() tea.Cmd { return nil }
@@ -175,8 +190,19 @@ func (m DesktopModel) View() string {
 		if opt.sizeMB > 0 {
 			size = style.StyleMuted.Render(fmt.Sprintf("  ~%d MB", opt.sizeMB))
 		}
-		b.WriteString(sel + mark + style.StyleValue.Render(opt.label) + size + "\n")
-		b.WriteString("      " + style.StyleMuted.Render(opt.desc) + "\n\n")
+		tag := ""
+		if opt.value == m.recommended {
+			tag = style.StyleGood.Render("  recommended for this machine") + style.StyleMuted.Render(" ("+m.reason+")")
+		}
+		desc := opt.desc
+		if note := installer.DesktopNote(m.cfg.Hardware, opt.value); note != "" {
+			desc += " — " + note
+		}
+		b.WriteString(sel + mark + style.StyleValue.Render(opt.label) + size + tag + "\n")
+		b.WriteString("      " + style.StyleMuted.Render(desc) + "\n\n")
+	}
+	if installer.HasDedicatedGPU(m.cfg.Hardware) {
+		b.WriteString(style.StyleMuted.Render("A lighter desktop leaves more video memory for hashcat.") + "\n\n")
 	}
 	b.WriteString(style.HelpRow("↑↓", "select", "ctrl+a", "advanced", "enter", "confirm", "esc", "back"))
 	return b.String()

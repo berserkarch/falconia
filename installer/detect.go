@@ -141,7 +141,7 @@ func DetectWindows(cfg *config.InstallConfig, log LineHandler) error {
 	}
 
 	// Fallback: check for the Windows EFI binary directly on the mounted ESP.
-	if _, err := os.Stat("/mnt/boot/efi/EFI/Microsoft/Boot/bootmgfw.efi"); err == nil {
+	if _, err := os.Stat("/mnt" + cfg.ESPMount() + "/EFI/Microsoft/Boot/bootmgfw.efi"); err == nil {
 		cfg.WindowsEFIPath = "uefi"
 		log("Detected Windows EFI at /EFI/Microsoft/Boot/bootmgfw.efi")
 		return nil

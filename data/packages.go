@@ -106,8 +106,6 @@ var Base = []string{
 	"python-pipx",
 	"berserk-hooks",
 	"berserk-default-themes",
-	"berserk-kernel",
-	"berserk-kernel-headers",
 	"berserk-grub-theme",
 	"berserk-gtk-theme",
 	"berserk-user-config",
@@ -165,12 +163,11 @@ var CommonDE = []string{
 	"xdg-utils",
 	"polkit",
 	"gvfs",
-	// Bluetooth (bluetooth.service is enabled on every install)
+	// Bluetooth (bluetooth.service is enabled except in VMs)
 	"bluez",
 	"bluez-utils",
 	"ttf-jetbrains-mono-nerd",
 	"ttf-firacode-nerd",
-	"visual-studio-code-bin",
 	"sublime-text-4",
 	"duf",
 	"fd",
@@ -192,13 +189,11 @@ var CommonDE = []string{
 	"vi",
 	"vim",
 	"wget",
-	"pamac",
 	"eza",
 	"p7zip",
 	"zip",
 	"apparmor",
 	"audit",
-	"firewalld",
 	"docker",
 	"unarchiver",
 	"dmidecode",
@@ -235,7 +230,6 @@ var CommonDE = []string{
 	"dnsutils",
 	"ethtool",
 	"iwd",
-	"modemmanager",
 	"networkmanager",
 	"networkmanager-openconnect",
 	"networkmanager-openvpn",
@@ -260,12 +254,12 @@ var ByDE = map[string][]string{
 		"ffmpegthumbs", "fwupd", "gwenview", "haruna", "kate", "kcalc",
 		"kde-cli-tools", "kde-gtk-config", "kdeconnect",
 		"kdegraphics-thumbnailers", "kdenetwork-filesharing",
-		"kdeplasma-addons", "kgamma", "kimageformats", "kinfocenter",
+		"kdeplasma-addons", "kimageformats", "kinfocenter",
 		"kio-admin", "kio-extras", "kio-fuse", "konsole", "kscreen",
 		"kwallet-pam", "kwayland-integration", "libappindicator", "okular",
 		"plasma-browser-integration", "plasma-desktop", "plasma-disks",
-		"plasma-firewall", "plasma-keyboard", "plasma-nm", "plasma-pa",
-		"plasma-systemmonitor", "plasma-workspace", "plasma-x11-session",
+		"plasma-keyboard", "plasma-nm", "plasma-pa",
+		"plasma-systemmonitor", "plasma-workspace",
 		"powerdevil", "print-manager", "qt6-imageformats", "sddm",
 		"sddm-kcm", "spectacle", "xdg-desktop-portal-kde", "xsettingsd",
 		"berserk-sddm-theme", "berserk-user-config", "berserk-config-kde",
@@ -341,13 +335,13 @@ var ByDE = map[string][]string{
 }
 
 // ByDriver maps a GPU driver scenario to its packages.
-// "nvidia" = proprietary, "nvidia-open" = open kernel module (Turing+).
-// AMD and Intel drivers ship with the kernel — no extra package needed.
+// AMD and Intel drivers ship with the kernel — no extra package needed. See
+// nvidiaDriver in installer/hardware.go for which card gets which driver.
 var ByDriver = map[string][]string{
-	"nvidia":       {"nvidia", "nvidia-utils", "nvidia-settings"},
-	"nvidia-open":  {"nvidia-open", "nvidia-utils", "nvidia-settings"},
-	"broadcom":     {"broadcom-wl"},
-	"broadcom-lts": {"broadcom-wl-dkms"},
+	"nvidia-open":      {"nvidia-open", "nvidia-utils", "nvidia-settings"},
+	"nvidia-open-dkms": {"nvidia-open-dkms", "nvidia-utils", "nvidia-settings"},
+	"nvidia-580xx":     {"nvidia-580xx-dkms", "nvidia-580xx-utils", "nvidia-580xx-settings"},
+	"broadcom":         {"broadcom-wl-dkms"},
 }
 
 // ByVM maps a detected virtualisation platform to its guest tool packages.
@@ -356,4 +350,5 @@ var ByVM = map[string][]string{
 	"vmware":     {"open-vm-tools", "gtkmm3", "xf86-input-vmmouse"},
 	"kvm":        {"qemu-guest-agent", "spice-vdagent"},
 	"qemu":       {"qemu-guest-agent", "spice-vdagent"},
+	"hyperv":     {"hyperv"},
 }

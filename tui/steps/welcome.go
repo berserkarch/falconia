@@ -96,10 +96,10 @@ func (m WelcomeModel) View() string {
 		var driverNote string
 		switch gpu.Vendor {
 		case "nvidia":
-			if gpu.UseOpen {
-				driverNote = style.StyleMuted.Render("  → nvidia-open")
+			if gpu.NvidiaDriver != "" {
+				driverNote = style.StyleMuted.Render("  → nvidia-" + gpu.NvidiaDriver)
 			} else {
-				driverNote = style.StyleMuted.Render("  → nvidia")
+				driverNote = style.StyleMuted.Render("  → nouveau (built-in)")
 			}
 		case "amd":
 			driverNote = style.StyleMuted.Render("  → amdgpu (built-in)")

@@ -2,7 +2,7 @@ package installer
 
 import (
 	"fmt"
-	"os"
+	"slices"
 
 	"falconia/config"
 	"falconia/data"
@@ -28,10 +28,15 @@ func installGPUDrivers(cfg *config.InstallConfig, log LineHandler) error {
 	for _, gpu := range cfg.Hardware.GPUs {
 		switch gpu.Vendor {
 		case "nvidia":
+			if gpu.NvidiaDriver == "" {
+				log(fmt.Sprintf("GPU: %s — too old for NVIDIA's packaged drivers, using nouveau", gpu.Model))
+				continue
+			}
 			hasNvidia = true
-			key := "nvidia"
-			if gpu.UseOpen {
-				key = "nvidia-open"
+			key := "nvidia-" + gpu.NvidiaDriver
+			if key == "nvidia-open" && !slices.Equal(cfg.Kernels(), []string{"linux"}) {
+				// The prebuilt module only fits the stock linux kernel.
+				key = "nvidia-open-dkms"
 			}
 			log(fmt.Sprintf("GPU: %s — installing %s", gpu.Model, key))
 			pkgs := data.New().Add(data.ByDriver[key]...).Build()
@@ -59,14 +64,10 @@ func installGPUDrivers(cfg *config.InstallConfig, log LineHandler) error {
 	}
 
 	if hasNvidia {
-		// Rebuild initramfs so the nvidia module is embedded
+		// Rebuild the initramfs so it picks up the driver's modprobe config,
+		// which keeps nouveau from loading first.
 		log("Rebuilding initramfs for NVIDIA...")
-		kver := detectKver()
-		if kver == "" {
-			kver = cfg.Kernel
-		}
-		outputPath := fmt.Sprintf("/boot/initramfs-%s.img", cfg.Kernel)
-		if err := RunChrootDry(cfg, log, "dracut", "--force", outputPath, kver); err != nil {
+		if err := buildInitramfs(cfg, log); err != nil {
 			log(fmt.Sprintf("Warning: dracut rebuild after NVIDIA: %v", err))
 		}
 		// Regenerate GRUB config to pick up the new initramfs
@@ -84,11 +85,7 @@ func installWiFiDrivers(cfg *config.InstallConfig, log LineHandler) error {
 	if cfg.Hardware.WiFi != "broadcom" {
 		return nil
 	}
-	// LTS kernel needs the DKMS variant so the module rebuilds on kernel updates
 	key := "broadcom"
-	if cfg.Kernel == "linux-lts" {
-		key = "broadcom-lts"
-	}
 	log(fmt.Sprintf("WiFi: Broadcom detected — installing %s", key))
 	pkgs := data.ByDriver[key]
 	if len(pkgs) == 0 {
@@ -118,13 +115,4 @@ func installVMTools(cfg *config.InstallConfig, log LineHandler) error {
 		log(fmt.Sprintf("Warning: remove power-profiles-daemon: %v", err))
 	}
 	return nil
-}
-
-// detectKver returns the installed kernel version string from /mnt/lib/modules.
-func detectKver() string {
-	files, err := os.ReadDir("/mnt/lib/modules")
-	if err == nil && len(files) > 0 {
-		return files[0].Name()
-	}
-	return ""
 }

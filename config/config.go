@@ -11,16 +11,23 @@ type HardwareProfile struct {
 	CPU      string // "intel" | "amd" | "other"
 	GPUs     []GPUInfo
 	WiFi     string // "broadcom" | "other"
-	VM       string // "virtualbox" | "vmware" | "kvm" | "qemu" | "none"
+	VM       string // "virtualbox" | "vmware" | "kvm" | "qemu" | "hyperv" | "none"
+	CPUCores int    // logical CPUs
 	RAMBytes int64  // total physical RAM in bytes
 	HasNVMe  bool
 }
 
+// IsVM reports whether the installer runs in a virtual machine.
+func (h HardwareProfile) IsVM() bool { return h.VM != "" && h.VM != "none" }
+
 // GPUInfo describes one graphics adapter found on the system.
 type GPUInfo struct {
-	Vendor  string // "nvidia" | "amd" | "intel" | "other"
-	Model   string // human-readable model name from lspci
-	UseOpen bool   // true = install nvidia-open; false = nvidia (proprietary)
+	Vendor    string // "nvidia" | "amd" | "intel" | "virtual" | "other"
+	Model     string // human-readable model name from lspci
+	HasDriver bool   // a kernel driver is bound to it in the live system
+	// NvidiaDriver is the data.ByDriver key to install: "open" (Turing and
+	// newer), "580xx" (Maxwell to Volta), or "" to stay on nouveau.
+	NvidiaDriver string
 }
 
 // InstallConfig is the single source of truth passed through every step.
@@ -40,6 +47,7 @@ type InstallConfig struct {
 	Filesystem      string // "ext4" | "btrfs" | "xfs"
 	SwapMode        string // "none" | "partition" | "file" | "suspend"
 	SwapSize        int    // MiB; used for partition/file modes; ignored for suspend (auto-sized to RAM)
+	SwapSizeCustom  bool   // the user typed SwapSize; otherwise it is suggested from RAM and disk
 	EncryptDisk     bool
 	EncryptionPass  string // never logged; saved in the resume state (see installer.State)
 
@@ -61,10 +69,10 @@ type InstallConfig struct {
 	Users        []User
 
 	// --- Kernel ---
-	Kernel string // "linux" | "linux-lts" | "linux-zen" | "linux-hardened"
+	Kernel string // "berserk-kernel" | "linux" | "linux-lts" | "linux-zen" | "linux-hardened"
 
 	// --- Desktop ---
-	DesktopEnv string // "none" | "gnome" | "kde" | "xfce" | "hyprland" | "i3"
+	DesktopEnv string // "" (not chosen yet) | "none" | "gnome" | "kde" | "xfce" | "hyprland" | "i3" | "dwm"
 
 	// --- Extra Packages ---
 	ExtraPackages []string
@@ -103,17 +111,34 @@ func Defaults() *InstallConfig {
 		PartitionScheme: "guided",
 		Filesystem:      "ext4",
 		SwapMode:        "partition",
-		SwapSize:        4096,
 		Locale:          "en_US.UTF-8",
 		Keymap:          "us",
-		Kernel:          "linux",
-		DesktopEnv:      "none",
+		Kernel:          "berserk-kernel",
 		Bootloader:      "grub",
 		GrubTimeout:     5,
 		RankMirrors:     true,
 		Hostname:        "berserkarch",
 		MountPoints:     make(map[string]string),
 	}
+}
+
+// Kernels returns the kernel packages to install, the one to boot first.
+// berserk-kernel comes with stock linux as its fallback.
+func (c *InstallConfig) Kernels() []string {
+	if c.Kernel == "berserk-kernel" {
+		return []string{"berserk-kernel", "linux"}
+	}
+	return []string{c.Kernel}
+}
+
+// ESPMount is where the EFI partition is mounted on the installed system.
+// systemd-boot can only read kernels from the ESP, so there it is /boot:
+// pacman's hooks then update the kernels it boots. GRUB reads /boot itself.
+func (c *InstallConfig) ESPMount() string {
+	if c.Bootloader == "systemd-boot" {
+		return "/boot"
+	}
+	return "/boot/efi"
 }
 
 // BootloaderOptions returns valid bootloader choices for the detected firmware.
