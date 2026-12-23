@@ -6,8 +6,10 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"falconia/config"
 	"falconia/data"
@@ -49,7 +51,19 @@ func main() {
 	}}
 
 	fmt.Printf("firmware=%s vm=%s cpu=%s\n", cfg.Firmware, cfg.Hardware.VM, cfg.Hardware.CPU)
-	step, err := steps.RunInstall(installer.NewState(cfg), func(l string) { fmt.Println(l) })
+	state := installer.NewState(cfg)
+	if !cfg.DryRun {
+		// falconia pings 1.1.1.1, and GitHub's runners drop ICMP. Check over
+		// HTTPS and skip only that step.
+		client := http.Client{Timeout: 20 * time.Second}
+		resp, err := client.Get("https://packages.berserkarch.org/berserkarch-core/x86_64/berserkarch-core.db")
+		if err != nil {
+			fatal("no internet connection: " + err.Error())
+		}
+		resp.Body.Close()
+		state.MarkDone(data.StepVerifyInternet)
+	}
+	step, err := steps.RunInstall(state, func(l string) { fmt.Println(l) })
 	if err != nil {
 		fatal(strings.ReplaceAll(fmt.Sprintf("step %q: %v", step, err), "\n", " "))
 	}
