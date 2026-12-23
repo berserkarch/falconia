@@ -1,0 +1,72 @@
+# Does an install made by falconia boot? Installs from the latest ISO into a
+# virtual machine with this checkout's install steps, boots the disk, checks the
+# system, reinstalls the kernels and boots again. install-check.yml covers the
+# packages; this covers partitioning, bootloaders, LUKS and the boot itself.
+# The checks are in .github/scripts/vm-check.py, which also runs locally.
+name: vm check
+
+on:
+  schedule:
+    - cron: "0 5 * * 6" # Saturday, after the install checks and before Sunday's ISO build
+  push:
+    branches: [vm-check]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vm-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  vm:
+    name: VM ${{ matrix.job }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [bios-xfce, uefi-kde-luks, sdboot-gnome, sdboot-i3-luks, uefi-hyprland, bios-dwm-luks]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          sudo chmod 666 /dev/kvm
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / /mnt
+      - name: Download the latest ISO
+        run: |
+          url=$(curl -fsSL --retry 5 https://iso.berserkarch.org/latest.txt)
+          echo "$url"
+          curl -fsSL --retry 5 --retry-all-errors "$url" -o "$RUNNER_TEMP/berserkarch.iso"
+      - name: Install, boot and check
+        env:
+          OUT: ${{ github.workspace }}/out
+          WORK: ${{ github.workspace }}/vm
+          REPORT: ${{ runner.temp }}/report.txt
+        run: .github/scripts/vm-check.py ${{ matrix.job }} "$RUNNER_TEMP/berserkarch.iso"
+      - name: Keep the logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vm-${{ matrix.job }}
+          path: out
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Notify Discord
+        if: failure()
+        env:
+          DISCORD_CI_WEBHOOK: ${{ secrets.DISCORD_CI_WEBHOOK }}
+          REPORT: ${{ runner.temp }}/report.txt
+        run: .github/scripts/install-check.sh notify "VM ${{ matrix.job }}"

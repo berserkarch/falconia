@@ -228,53 +228,12 @@ func (m ProgressModel) Init() tea.Cmd {
 				m.logFile.WriteString(cleanLine + "\n")
 			}
 		}
-		// Persist progress after every step so the install can be resumed
-		// with --resume if it fails, is quit, or the machine reboots.
-		saving := true
-		save := func() {
-			if !saving {
-				return
-			}
-			if err := installer.SaveState(m.saved); err != nil {
-				logHandler("\033[33m⚠  Could not save resume state: " + err.Error() + "\033[0m")
-			}
-		}
-
-		if m.resumed {
-			logHandler("Restoring install environment...")
-			if err := installer.RestoreEnvironment(m.saved, logHandler); err != nil {
-				m.ch <- InstallErrorMsg{Step: "Restore install environment", Err: err}
-				return
-			}
-		} else {
-			save()
-		}
-
-		for i, step := range m.steps {
-			if m.saved.IsDone(step.key) {
-				m.ch <- StepCompleteMsg(i)
-				continue
-			}
-			if err := step.run(m.cfg, logHandler); err != nil {
-				if step.soft {
-					logHandler("\033[33m⚠  " + step.label + " failed (non-fatal): " + err.Error() + " — continuing\033[0m")
-				} else {
-					// Release mounts, swap and LUKS so nothing holds the disk
-					// when the user resumes or starts over.
-					if m.saved.IsDone(data.StepPartitionDisk) || step.key == data.StepPartitionDisk {
-						installer.ReleaseDisk(m.cfg, logHandler)
-					}
-					m.ch <- InstallErrorMsg{Step: step.label, Err: err}
-					return
-				}
-			}
-			if step.key == data.StepRemoveState {
-				// Resume data is gone; don't write it back.
-				saving = false
-			}
-			m.saved.MarkDone(step.key)
-			save()
+		failed, err := runSteps(m.saved, m.resumed, m.steps, logHandler, func(i int) {
 			m.ch <- StepCompleteMsg(i)
+		})
+		if err != nil {
+			m.ch <- InstallErrorMsg{Step: failed, Err: err}
+			return
 		}
 		m.ch <- InstallDoneMsg{}
 	}()
