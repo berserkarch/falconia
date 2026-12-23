@@ -41,7 +41,10 @@ retry() { # command...
 # An empty database dir makes pacman resolve as if nothing were installed.
 query() { pacman --config "$CONF" --dbpath "$DB" --root "$ROOT" --logfile /dev/null --noconfirm "$@"; }
 as_root() { if ((EUID)); then fakeroot "$@"; else "$@"; fi; }
-errors() { grep -E '^(error|::|warning: cannot resolve)|conflict|could not satisfy' "$1" | sort -u | head -4 | paste -sd ';' | sed 's/;/; /g'; }
+errors() { # file: the lines that say what went wrong, not pacman's prompts
+  grep -E '^error|^warning: cannot resolve|are in conflict|unable to satisfy|exists in filesystem' "$1" |
+    grep -vE 'failed to prepare transaction|failed to commit transaction' | sort -u | head -4 | paste -sd ';' | sed 's/;/; /g'
+}
 each() { xargs -0 -P "$(nproc)" -I{} bash -c "$1 \"\$1\"" _ {}; }
 
 setup() {
@@ -53,7 +56,7 @@ setup() {
       retry curl -fsSL "$ISO_CONF" -o /etc/pacman.conf ||
       { problem "Setup: could not reach the mirrors or GitHub"; finish; }
   fi
-  (cd "$HERE/../.." && go build -o "$PKGSETS" ./.github/scripts/pkgsets) || { problem "Setup: pkgsets does not build"; finish; }
+  (cd "$HERE/../.." && go build -buildvcs=false -o "$PKGSETS" ./.github/scripts/pkgsets) || { problem "Setup: pkgsets does not build"; finish; }
   sync_db() { as_root pacman --config "$CONF" --dbpath "$DB" --root "$ROOT" --logfile /dev/null "$1" >"$WORK/sync.log" 2>&1; }
   retry sync_db -Sy && retry sync_db -Fy ||
     { tail -5 "$WORK/sync.log"; problem "Mirrors: could not sync the databases: $(grep -m1 error "$WORK/sync.log")"; finish; }
@@ -136,7 +139,7 @@ install_edition() {
     }
     stage || { grep -qE 'failed retrieving|failed to retrieve|Could not resolve host|timed out' "$log" && retry stage; } || {
       echo "::endgroup::"
-      problem "$ed, ${what[n]}: $(grep -E 'exists in filesystem|conflict|^error' "$log" | sort -u | head -4 | paste -sd ';' | sed 's/;/; /g')"
+      problem "$ed, ${what[n]}: $(errors "$log")"
       finish
     }
     echo "::endgroup::"
