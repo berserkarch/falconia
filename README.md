@@ -8,7 +8,7 @@ Falconia ships as a single binary with no external config files. All package lis
 
 ## Features
 
-- Guided and manual partitioning (UEFI GPT and BIOS MBR)
+- Guided and manual partitioning (GPT on both UEFI and BIOS)
 - Filesystems: ext4, btrfs, xfs
 - Full-disk LUKS encryption with keyfile (eliminates double passphrase prompt on GRUB)
 - Desktop environments: GNOME, KDE Plasma, XFCE, Hyprland, i3, dwm, or none

@@ -98,7 +98,7 @@ func partitionBIOS(cfg *config.InstallConfig, log LineHandler) error {
 	disk := cfg.Disk
 
 	cmds := [][]string{
-		{"parted", "-s", disk, "mklabel", "msdos"},
+		{"parted", "-s", disk, "mklabel", "gpt"},
 		{"parted", "-s", disk, "mkpart", "primary", "1MiB", "2MiB"},
 		{"parted", "-s", disk, "set", "1", "bios_grub", "on"},
 	}
