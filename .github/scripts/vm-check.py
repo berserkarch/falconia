@@ -245,7 +245,7 @@ ExecStart=/bin/bash -c 'curl -fsS --retry 10 --retry-all-errors http://10.0.2.2:
     text = clean(vm.serial)
     if "VMINSTALL-OK" not in text:
         why = re.search(r"VMINSTALL-FAILED (.*)", text)
-        tail = [l for l in text.splitlines() if re.search(r"error|fail", l, re.I) and "VMINSTALL" not in l][-3:]
+        tail = [l.strip()[:200] for l in text.split("VMINSTALL-FAILED")[0].splitlines() if l.strip()][-3:]
         raise Failed(f"install: {why.group(1).strip() if why else 'stopped without a result'} | " + " | ".join(tail))
     say(f"installed in {(time.monotonic() - start) / 60:.0f} min")
     for l in re.findall(r".*(?:Warning: |failed \(non-fatal\)|command failed to execute correctly).*", text):
