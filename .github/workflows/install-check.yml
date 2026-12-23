@@ -1,0 +1,83 @@
+# Can what falconia installs still be installed? Checks the package lists
+# against the live repos, so a dropped or conflicting package shows up here
+# before it shows up in somebody's install. The checks are in
+# .github/scripts/install-check.sh.
+name: install check
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # upstream packages and conflicts, daily
+    - cron: "30 3 * * 6" # real installs, Saturday: a day before the ISO build
+  push:
+    branches: [install-check]
+  workflow_dispatch:
+    inputs:
+      test_package:
+        description: "Add this package to the XFCE edition (a made-up name tests the failure message)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-check-${{ github.ref }}-${{ github.event.schedule }}
+  cancel-in-progress: true
+
+env:
+  TEST_PACKAGE: ${{ inputs.test_package || (github.event_name == 'push' && contains(github.event.head_commit.message, '[test failure]') && 'berserk-no-such-package') || '' }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  daily:
+    name: ${{ matrix.name }}
+    if: github.event.schedule != '30 3 * * 6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: docker.io/berserkarch/berserkarch:base-devel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { check: upstream, name: Upstream packages }
+          - { check: conflicts, name: Conflicts }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed go python curl
+      - name: Sync the repos
+        run: .github/scripts/install-check.sh setup
+      - name: ${{ matrix.name }}
+        run: .github/scripts/install-check.sh ${{ matrix.check }}
+      - name: Notify Discord
+        if: failure()
+        env:
+          DISCORD_CI_WEBHOOK: ${{ secrets.DISCORD_CI_WEBHOOK }}
+        run: .github/scripts/install-check.sh notify "${{ matrix.name }}"
+
+  install:
+    name: Install ${{ matrix.edition }}
+    if: github.event.schedule != '0 3 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: docker.io/berserkarch/berserkarch:base-devel
+      options: --privileged
+      volumes:
+        - /mnt:/mnt
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [gnome, kde, xfce, hyprland, i3, dwm]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed go python curl arch-install-scripts
+      - name: Sync the repos
+        run: .github/scripts/install-check.sh setup
+      - name: Install ${{ matrix.edition }}
+        run: .github/scripts/install-check.sh install ${{ matrix.edition }}
+      - name: Notify Discord
+        if: failure()
+        env:
+          DISCORD_CI_WEBHOOK: ${{ secrets.DISCORD_CI_WEBHOOK }}
+        run: .github/scripts/install-check.sh notify "Install ${{ matrix.edition }}"
