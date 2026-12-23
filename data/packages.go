@@ -281,13 +281,14 @@ var ByDE = map[string][]string{
 	// XFCE runs the Berserker shell (pulled in by berserk-config-xfce
 	// 0.6.0+): it replaces xfce4-panel and xfce4-notifyd, so no panel
 	// plugins or notifyd. The xfce4 group stays whole: xfce4-panel is what
-	// `berserker remove xfce` brings back.
+	// `berserker remove xfce` brings back. extra/ keeps out chaotic-aur's
+	// xfce4-panel-compiz, which is in the group too and replaces xfce4-panel.
 	"xfce": {
 		"blueman", "file-roller", "galculator", "gvfs", "gvfs-afc",
 		"gvfs-gphoto2", "gvfs-mtp", "gvfs-nfs", "gvfs-smb", "mousepad",
 		"network-manager-applet", "parole", "ristretto", "sddm",
 		"thunar-archive-plugin", "thunar-media-tags-plugin",
-		"xdg-user-dirs-gtk", "xfce4", "xfce4-screensaver",
+		"xdg-user-dirs-gtk", "extra/xfce4", "xfce4-screensaver",
 		"xfce4-screenshooter", "xfce4-taskmanager",
 		"berserk-sddm-theme", "berserk-config-xfce",
 	},
