@@ -3,6 +3,7 @@ package installer
 import (
 	"bufio"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"strings"
@@ -98,7 +99,22 @@ func liveIsoDisk() string {
 	return ""
 }
 
-// CheckInternet returns nil if an internet connection is detected.
+// connectivityURL is asked when ping gets no answer: our package mirror, which
+// the install needs anyway.
+var connectivityURL = "https://packages.berserkarch.org/"
+
+// webReachable reports whether url answers over HTTP(S). Any status counts.
+func webReachable(url string) error {
+	client := http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Head(url)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
+}
+
+// CheckInternet returns nil if an internet connection is detected: by ping, or
+// over HTTPS on networks that block ping.
 // Retries up to 3 times with a 3-second timeout each to tolerate transient blips.
 func CheckInternet(log LineHandler) error {
 	const attempts = 3
@@ -110,6 +126,13 @@ func CheckInternet(log LineHandler) error {
 		if err := Run(log, "ping", "-c", "1", "-W", "3", "1.1.1.1"); err == nil {
 			return nil
 		}
+		log("$ HEAD " + connectivityURL)
+		err := webReachable(connectivityURL)
+		if err == nil {
+			log("Connected (this network does not answer ping)")
+			return nil
+		}
+		log(err.Error())
 	}
 	return fmt.Errorf("no internet connection after %d attempts — check your network", attempts)
 }
