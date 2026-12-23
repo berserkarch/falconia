@@ -107,7 +107,9 @@ check_set() {
 
 conflicts() {
   rm -rf "$WORK"/resolved/* "$WORK/tx"
-  sed '/^\[options\]/a XferCommand = /bin/false' "$CONF" >"$WORK/tx.conf"
+  # One mirror per repo: pacman would try the failing downloader on every one.
+  pacman-conf --config "$CONF" | awk '/^\[/ { n = 0 } /^XferCommand/ || (/^Server/ && n++) { next }
+    { print } /^\[options\]/ { print "XferCommand = /bin/false" }' >"$WORK/tx.conf"
   "$PKGSETS" sets >"$WORK/sets"
   echo "Checking $(wc -l <"$WORK/sets") package sets"
   # One line per distinct error, however many sets it breaks.
